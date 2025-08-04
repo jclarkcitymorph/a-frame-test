@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vite + TS</title>
+    <script src="https://aframe.io/releases/1.7.0/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+    }
+    #loading {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      color: white;
+      z-index: 1000;
+    }
+  </style>
+  </head>
+  <body>
+    <div id="app">
+      <a-scene>
+        <a-assets>
+          <video id="hls-video" preload="metadata" crossorigin="anonymous" muted="true" playsinline="true" volume="0"></video>
+        </a-assets>
+        <!-- Video screen -->
+        <a-plane position="0 2.25 -4" 
+          width="8" 
+          height="4.5" 
+          material="src: #hls-video; shader: flat; side: double"
+          >
+        </a-plane>
+        
+        <!-- Play/Pause button -->
+      <!-- Button background -->
+      <a-box class="clickable"
+             position="3.5 .25 -4" 
+             width="1" 
+             height="0.5" 
+             depth="0.1"
+             color="#4CC3D9"
+             id="play-button">
+      </a-box>
+
+      <!-- Text slightly in front of the box to avoid z-fighting -->
+      <a-entity 
+        id="play-button-text"
+        text="value: PLAY; align: center; color: white; width: 4"
+        position="3.5 .25 -3.94">
+      </a-entity>
+
+      <a-entity
+        id="Instructions"
+        text="value: You can move around with \n[W,A,S,D]; align: center; color: white; width: 3; side: double"
+        position="5 2 -3.94"
+      ></a-entity>
+        
+        <!-- Environment -->
+        <a-sky color="#001122"></a-sky>
+        
+        <!-- Lighting -->
+        <a-light type="ambient" color="#404040"></a-light>
+        <a-light type="point" position="0 5 0" color="#ffffff"></a-light>
+        
+        <!-- Camera with controls -->
+        <a-camera look-controls wasd-controls position="0 1.6 0">
+          <a-cursor color="#fff" raycaster="objects: #play-button"></a-cursor>
+        </a-camera>
+
+      
+    </a-scene>
+
+    <script>
+    const video = document.querySelector('#hls-video');
+    const loading = document.querySelector('#loading');
+    const playButton = document.querySelector('#play-button');
+    const playButtonText = document.querySelector('#play-button-text')
+    
+    // Set initial volume to 0
+    video.volume = 0;
+    video.muted = true;
+    
+    // Your S3 HLS URL (you'll need to replace with CloudFront URL)
+    const hlsUrl = 'https://reel-em-in-hls-bucket.s3-us-west-1.amazonaws.com/bab4eed3-a93e-4dff-ae47-6a29195f2a23/playlist.m3u8';
+    
+    // Initialize HLS
+    function initializeHLS() {
+      if (Hls.isSupported()) {
+        const hls = new Hls({
+          debug: false,
+          enableWorker: true,
+          lowLatencyMode: true,
+          maxBufferLength: 30,
+          maxMaxBufferLength: 60,
+        });
+        
+        hls.loadSource(hlsUrl);
+        hls.attachMedia(video);
+        
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          console.log('HLS manifest loaded successfully');
+          loading.style.display = 'none';
+          
+          // Auto-play attempt (might be blocked by browser)
+          video.play().catch(e => {
+            console.log('Autoplay blocked, user interaction required');
+          });
+        });
+        
+        hls.on(Hls.Events.ERROR, (event, data) => {
+          console.error('HLS Error:', data);
+          loading.innerHTML = 'Error loading video. Check console for details.';
+        });
+        
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        // Safari native HLS support
+        video.src = hlsUrl;
+        video.addEventListener('loadedmetadata', () => {
+          loading.style.display = 'none';
+          video.play().catch(e => {
+            console.log('Autoplay blocked, user interaction required');
+          });
+        });
+      } else {
+        loading.innerHTML = 'HLS not supported in this browser';
+      }
+    }
+    
+    // Play/Pause button functionality
+    playButton.addEventListener('click', () => {
+      if (video.paused) {
+        // Enable audio when user hits play
+        video.muted = false;
+        video.volume = 1.0; // Set to full volume (or any value between 0 and 1)
+        
+        video.play();
+        playButton.setAttribute('color', '#FF6B6B');
+        playButtonText.setAttribute('text', 'value: PAUSE; align: center; color: white; width: 4')
+      } else {
+        video.pause();
+        playButton.setAttribute('color', '#4CC3D9');
+        playButtonText.setAttribute('text', 'value: PLAY; align: center; color: white; width: 4')
+      }
+    });
+    
+    // Initialize when page loads
+    window.addEventListener('load', initializeHLS);
+    
+    // Video event listeners
+    video.addEventListener('playing', () => {
+      playButton.setAttribute('text', 'value: PAUSE; align: center; color: white');
+      playButton.setAttribute('color', '#FF6B6B');
+    });
+    
+    video.addEventListener('pause', () => {
+      playButton.setAttribute('text', 'value: PLAY; align: center; color: white');
+      playButton.setAttribute('color', '#4CC3D9');
+    });
+  </script>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+    
+
+  </body>
+</html>
